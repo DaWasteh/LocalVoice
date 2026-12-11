@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.4.0 — 2026-12-11
+
+### Neue Modelle & automatische Modellerkennung
+- **Erweiterter Whisper-Katalog:** `Large v3 Turbo Q8` (~874 MB), `Medium Q8` (~823 MB) und `Small Q8` (~265 MB) direkt in den Einstellungen mit SHA-256-Prüfung herunterladbar.
+- **Automatische Erkennung lokaler Modelle:** Eigene `.bin`- und `.gguf`-Whisper-Dateien im Ordner `models/` werden automatisch erkannt, in den Einstellungen gelistet (mit Aktualisieren-Button `↻`) und beim Neustart erhalten. VAD-Dateien (`ggml-silero-*`) und unvollständige `.part`-Dateien werden ausgefiltert; Pfad-Traversal bleibt blockiert.
+- **Klarausgabe von GPU- und Modellname:** Das Hauptfenster zeigt jetzt den tatsächlichen Vulkan-GPU-Namen (z. B. `AMD Radeon AI PRO R9700 · Vulkan 1`) sowie den lesbaren Modellnamen an.
+
+### Fehlerbehebungen & Oberfläche
+- **Linux / Headless-CI-Startfehler behoben:** `sounddevice` (PortAudio) wird in `localvoice/audio.py` erst bei tatsächlicher Mikrofonabfrage bzw. Aufnahme geladen, statt bereits beim Modulimport. Damit scheitern Start und Tests nicht mehr, wenn kein PulseAudio-/PipeWire-Server erreichbar ist.
+- **Kontrast- und Theme-Feinschliff:** Verbesserte Darstellung von `QTabBar`, `QComboBox`-Dropdowns und `QSpinBox`-Schaltflächen im dunklen und hellen Design.
+- **Download-Dateinamen:** Temporäre `.part`- und `.integrity.json`-Dateien hängen an den vollständigen Dateinamen an, statt Endungen zu ersetzen.
+
 ## v0.3.3 — 2026-10-03
 
 ### Fehlerbehebungen

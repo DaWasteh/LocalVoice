@@ -2,10 +2,16 @@ from __future__ import annotations
 import queue
 import threading
 import numpy as np
-import sounddevice as sd
 
 SAMPLE_RATE = 16000
 MAX_SECONDS = 600
+
+
+def _sd():
+    # Lazy import: importing sounddevice initializes PortAudio immediately, which fails
+    # on headless Linux or before PulseAudio/PipeWire is reachable.
+    import sounddevice as sd
+    return sd
 
 
 def warm_resampler():
@@ -14,6 +20,7 @@ def warm_resampler():
 
 
 def microphones():
+    sd = _sd()
     hosts = sd.query_hostapis()
     return [(f"{hosts[d['hostapi']]['name']}|{d['name']}",
              f"{d['name']} · {hosts[d['hostapi']]['name']}", i)
@@ -80,6 +87,7 @@ class Recorder:
         self.limit_reached = False
 
     def start(self):
+        sd = _sd()
         device = resolve_microphone(self.settings.microphone)
         info = sd.query_devices(device, 'input')
         self.rate = int(info['default_samplerate'])

@@ -13,8 +13,8 @@ from . import __version__
 from .config import Settings, assets_dir
 from .audio import Recorder, warm_resampler
 from .backend import Whisper
-from .models import MODELS
-from .devices import preferred_device
+from .models import is_known_model, model_display_name
+from .devices import gpu_devices, preferred_device
 from .integration import (Hotkey, foreground, is_dictation_target, send_text, set_autostart,
                           modifiers_pressed, restore_clipboard_now)
 from .settings_ui import SettingsDialog
@@ -46,7 +46,7 @@ class Window(QWidget):
         self.root = root
         first_run = not (root / 'state/settings.json').is_file()
         self.settings = Settings.load(root)
-        if self.settings.model not in MODELS:
+        if not is_known_model(root, self.settings.model):
             self.settings.model = 'large-v3'
         if first_run:
             self.settings.device = preferred_device()
@@ -200,19 +200,28 @@ class Window(QWidget):
         self.update_labels()
 
     def update_labels(self):
-        device = 'CPU' if self.settings.device == 'cpu' else self.settings.device.replace('vulkan:', 'Vulkan GPU ')
-        self.model_label.setText(f'Whisper {self.settings.model}  ·  {device}  ·  Offline')
+        if self.settings.device == 'cpu':
+            device = 'CPU'
+        else:
+            known = dict(gpu_devices())
+            device = known.get(self.settings.device, self.settings.device.replace('vulkan:', 'Vulkan GPU '))
+        self.model_label.setText(f'{model_display_name(self.root, self.settings.model)}  ·  {device}  ·  Offline')
         behavior = 'halten zum Sprechen' if self.settings.hotkey_mode == 'hold' else 'Start / Stopp'
         self.footer.setText(f'{self.settings.hotkey.upper()} · {behavior}\nOptionen: Logo links oben · LocalVoice {__version__}')
 
     def apply_theme(self):
         system_dark = QApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark
         dark = self.settings.theme == 'dark' or self.settings.theme == 'system' and system_dark
-        bg, panel, text, muted, border = ('#121820', '#1c2632', '#edf5fc', '#9aaec2', '#2d3a48') if dark else ('#f4f7fb', '#ffffff', '#172c40', '#546a7d', '#d8e2ec')
+        bg, panel, text, muted, border, tab_bg, hover_bg = (
+            ('#121820', '#1c2632', '#edf5fc', '#9aaec2', '#2d3a48', '#16202b', '#243140')
+            if dark else
+            ('#f4f7fb', '#ffffff', '#172c40', '#546a7d', '#cfdbe6', '#e8eef5', '#eef4fa')
+        )
         palette = QPalette()
         for role, value in ((QPalette.ColorRole.Window, bg), (QPalette.ColorRole.WindowText, text),
                             (QPalette.ColorRole.Base, panel), (QPalette.ColorRole.Text, text),
                             (QPalette.ColorRole.Button, panel), (QPalette.ColorRole.ButtonText, text),
+                            (QPalette.ColorRole.PlaceholderText, muted),
                             (QPalette.ColorRole.Highlight, '#168b80'), (QPalette.ColorRole.HighlightedText, '#ffffff')):
             palette.setColor(role, QColor(value))
         QApplication.instance().setPalette(palette)
@@ -224,18 +233,24 @@ class Window(QWidget):
             QLabel#heading {{ font-size: 23px; font-weight: 650; margin-top: 5px; }}
             QLabel#muted {{ color: {muted}; font-size: 12px; }}
             QLabel#badge {{ color: #26b5a5; font-size: 10px; font-weight: bold; }}
-            QPushButton, QComboBox, QLineEdit, QSpinBox {{ background: {panel}; border: 1px solid {border}; border-radius: 7px; padding: 8px; }}
-            QPushButton:hover {{ border-color: #22b8a6; }}
+            QPushButton, QComboBox, QLineEdit {{ background: {panel}; color: {text}; border: 1px solid {border}; border-radius: 7px; padding: 8px; }}
+            QSpinBox {{ background: {panel}; color: {text}; border: 1px solid {border}; border-radius: 7px; padding: 7px 8px; }}
+            QPushButton:hover {{ border-color: #22b8a6; background: {hover_bg}; }}
             QPushButton:disabled {{ color: {muted}; }}
             QPushButton#record {{ background: #168b80; color: white; border: none; font-size: 17px; font-weight: 600; }}
             QPushButton#record:hover {{ background: #1a9e90; }}
-            QPlainTextEdit {{ background: {panel}; border: 1px solid {border}; border-radius: 9px; padding: 12px; font-size: 15px; }}
+            QComboBox QAbstractItemView {{ background: {panel}; color: {text}; border: 1px solid {border}; selection-background-color: #168b80; selection-color: #ffffff; }}
+            QPlainTextEdit {{ background: {panel}; color: {text}; border: 1px solid {border}; border-radius: 9px; padding: 12px; font-size: 15px; }}
             QProgressBar {{ border: none; background: {border}; border-radius: 2px; }}
             QProgressBar::chunk {{ background: #22b8a6; border-radius: 2px; }}
             QCheckBox {{ spacing: 9px; padding: 5px 0; }}
             QCheckBox::indicator {{ width: 18px; height: 18px; }}
-            QTabWidget::pane {{ border: 1px solid {border}; }}
-            QTabBar::tab {{ padding: 10px; }}
+            QCheckBox::indicator:unchecked {{ border: 1.5px solid {muted}; border-radius: 4px; background: {panel}; }}
+            QCheckBox::indicator:unchecked:hover {{ border-color: #168b80; }}
+            QTabWidget::pane {{ border: 1px solid {border}; background: {bg}; border-radius: 6px; }}
+            QTabBar::tab {{ background: {tab_bg}; color: {muted}; border: 1px solid {border}; border-bottom: none; padding: 9px 14px; border-top-left-radius: 6px; border-top-right-radius: 6px; margin-right: 3px; }}
+            QTabBar::tab:selected {{ background: {panel}; color: {text}; font-weight: 600; }}
+            QTabBar::tab:hover:!selected {{ background: {hover_bg}; color: {text}; }}
         ''')
 
     def setup_tray(self):

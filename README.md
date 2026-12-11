@@ -26,10 +26,13 @@ Die EXE ist nicht codesigniert. Windows SmartScreen kann deshalb beim ersten Sta
 | Modell | Größe | Empfehlung |
 |---|---:|---|
 | Large v3 Turbo | ~1,6 GB | Beste Wahl mit GPU: schnell und sehr genau |
+| Large v3 Turbo Q8 | ~874 MB | Sehr gute Qualität bei halbem Speicherbedarf |
 | Large v3 | ~3,1 GB | Höchste Qualität, braucht viel Speicher/Rechenzeit |
 | Large v3 Turbo Q5 | ~574 MB | Wenig Grafikspeicher |
-| Small / Base | 466 / 142 MB | Nur CPU oder ältere Hardware |
+| Medium / Medium Q8 | 1,5 GB / 823 MB | Ausgewogene Alternative |
+| Small / Small Q8 / Base | 466 / 265 / 142 MB | Nur CPU oder ältere Hardware |
 | Tiny | ~75 MB | Tests; deutlich ungenauer |
+| Eigene `.bin`/`.gguf`-Dateien | beliebig | Werden im Ordner `models\` automatisch erkannt |
 
 Beim ersten Start wählt LocalVoice automatisch eine dedizierte GPU, sonst eine integrierte, sonst die CPU. Das lässt sich unter **Rechengerät** ändern.
 

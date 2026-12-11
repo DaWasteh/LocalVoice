@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (QDialog, QVBoxLayout, QFormLayout, QCheckBox,
     QMessageBox, QSpinBox, QTabWidget, QWidget)
 from .audio import microphones
 from .devices import gpu_devices
-from .models import MODELS, VAD_FILE, download, model_path
+from .models import MODELS, VAD_FILE, discover_models, download
 from .integration import parse_hotkey
 from .widgets import StableComboBox as QComboBox
 
@@ -21,7 +21,7 @@ class SettingsDialog(QDialog):
     def __init__(self, settings, root, parent):
         super().__init__(parent)
         self.setWindowTitle('LocalVoice · Einstellungen')
-        self.setMinimumWidth(530)
+        self.setMinimumWidth(560)
         self.original, self.root, self.result_settings = settings, root, None
         self.cancel = threading.Event()
         self.downloading = False
@@ -82,11 +82,20 @@ class SettingsDialog(QDialog):
         self.select(self.gpu, settings.device)
         af.addRow('Rechengerät', self.gpu)
         self.model = QComboBox()
-        self.refresh_models()
-        af.addRow('Whisper-Modell', self.model)
+        self.model.setMinimumContentsLength(24)
+        self.model.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.model.currentIndexChanged.connect(self.update_download_button)
+        refresh_models_btn = QPushButton('↻')
+        refresh_models_btn.setToolTip('Modellordner neu einlesen (erkennt auch eigene .bin/.gguf-Modelle)')
+        refresh_models_btn.clicked.connect(self.refresh_models)
+        model_row = QHBoxLayout()
+        model_row.addWidget(self.model, 1)
+        model_row.addWidget(refresh_models_btn)
+        af.addRow('Whisper-Modell', model_row)
         self.download_button = QPushButton('Ausgewähltes Modell + VAD herunterladen')
         self.download_button.clicked.connect(self.start_download)
         af.addRow(self.download_button)
+        self.refresh_models()
         self.progress = QProgressBar()
         self.progress.hide()
         af.addRow(self.progress)
@@ -101,6 +110,7 @@ class SettingsDialog(QDialog):
         self.select(self.language, settings.language)
         af.addRow('Sprache', self.language)
         self.chunk = QSpinBox()
+        self.chunk.setButtonSymbols(QSpinBox.ButtonSymbols.PlusMinus)
         self.chunk.setRange(2, 20)
         self.chunk.setSuffix(' Sekunden')
         self.chunk.setValue(settings.chunk_seconds)
@@ -136,11 +146,22 @@ class SettingsDialog(QDialog):
 
     def refresh_models(self):
         selected = self.model.currentData() if self.model.count() else self.original.model
+        self.model.blockSignals(True)
         self.model.clear()
-        for key, (label, _) in MODELS.items():
-            exists = model_path(self.root, key).is_file()
-            self.model.addItem(('✓ ' if exists else '↓ ') + label, key)
+        for item in discover_models(self.root):
+            self.model.addItem(('✓ ' if item['exists'] else '↓ ') + item['label'], item['key'])
         self.select(self.model, selected)
+        self.model.blockSignals(False)
+        self.update_download_button()
+
+    def update_download_button(self):
+        if self.downloading:
+            return
+        key = self.model.currentData()
+        if key in MODELS:
+            self.download_button.setText('Ausgewähltes Modell + VAD herunterladen')
+        else:
+            self.download_button.setText('Lokales Modell bereit · Silero-VAD prüfen / laden')
 
     def start_download(self):
         if self.downloading:
@@ -152,11 +173,12 @@ class SettingsDialog(QDialog):
         self.buttons.button(QDialogButtonBox.StandardButton.Save).setEnabled(False)
         self.download_button.setText('Download abbrechen')
         self.progress.show()
-        filename = MODELS[self.model.currentData()][1]
+        key = self.model.currentData()
+        targets = (MODELS[key][1], VAD_FILE) if key in MODELS else (VAD_FILE,)
         def work():
             message = ''
             try:
-                for name in (filename, VAD_FILE):
+                for name in targets:
                     download(self.root, name, self.signals.progress.emit, self.cancel)
             except Exception as exc:
                 # Some exceptions have no text; an empty message would read as success.
@@ -172,7 +194,6 @@ class SettingsDialog(QDialog):
         self.downloading = False
         self.model.setEnabled(True)
         self.buttons.button(QDialogButtonBox.StandardButton.Save).setEnabled(True)
-        self.download_button.setText('Ausgewähltes Modell + VAD herunterladen')
         self.download_label.setText(error or 'Download vollständig und SHA-256 geprüft.')
         self.refresh_models()
 
